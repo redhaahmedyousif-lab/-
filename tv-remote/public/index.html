@@ -46,6 +46,21 @@
   dialog h3{margin:0 0 10px} dialog .item{display:block;width:100%;text-align:start;padding:12px;margin:6px 0;border-radius:12px;font-size:14px}
   select{width:100%;padding:10px;border-radius:10px;background:var(--btn);color:var(--txt);border:0;font:inherit}
   label{font-size:13px;color:var(--mut);display:block;margin:12px 0 6px}
+  .ai { display:flex; gap:8px; background:var(--card); padding:8px; border-radius:20px; align-items:center; }
+  .ai input { flex:1; min-width:0; background:transparent; border:0; color:var(--txt); font:inherit; font-size:16px; padding:8px 6px; outline:none; }
+  .mic { width:52px; height:52px; flex:none; border-radius:50%; background:var(--acc); font-size:22px; }
+  .mic.rec { background:var(--red); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 10px #e5484d33; } }
+  .reply { font-size:14px; color:#cfe0ff; background:#16213a; border-radius:14px; padding:10px 14px; display:none; line-height:1.6; }
+  .reply.show{display:block}
+  .small > button { height:50px; font-size:14px; }
+  details { background:var(--card); border-radius:20px; padding:10px 12px; }
+  summary { cursor:pointer; color:var(--mut); font-size:14px; padding:4px; list-style:none; text-align:center; }
+  .nums { direction:ltr; display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px; }
+  .nums button { height:50px; font-size:20px; }
+  .grid4 { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:10px; }
+  .grid4 button { height:48px; font-size:14px; }
+  input.field { width:100%; padding:10px; border-radius:10px; background:var(--btn); color:var(--txt); border:0; font:inherit; font-size:16px; }
 </style>
 </head>
 <body>
@@ -59,6 +74,13 @@
   </header>
 
   <div class="banner" id="banner"></div>
+
+  <form class="ai" id="aiForm" autocomplete="off">
+    <button type="button" class="mic" id="mic" aria-label="تكلم">🎤</button>
+    <input id="aiText" enterkeyhint="send" placeholder="قل أو اكتب: علّ الصوت، افتح نتفلكس…">
+    <button type="submit" class="gear" aria-label="أرسل">➤</button>
+  </form>
+  <div class="reply" id="reply"></div>
 
   <div class="row">
     <button class="power" data-power="toggle">⏻ تشغيل / طفي</button>
@@ -83,6 +105,19 @@
     <div class="vol"><button data-key="KEY_MUTE" style="height:134px;font-size:18px">🔇<br>كتم</button></div>
   </div>
 
+  <div class="row small" dir="ltr">
+    <button data-key="KEY_REWIND" aria-label="ترجيع">⏪</button>
+    <button data-key="KEY_PLAY" aria-label="تشغيل">▶</button>
+    <button data-key="KEY_PAUSE" aria-label="إيقاف مؤقت">⏸</button>
+    <button data-key="KEY_FF" aria-label="تقديم">⏩</button>
+  </div>
+
+  <div class="row small">
+    <button data-key="KEY_CHUP" data-repeat>قناة ＋</button>
+    <button data-key="KEY_CHDOWN" data-repeat>قناة －</button>
+    <button data-key="KEY_SOURCE">المصدر</button>
+  </div>
+
   <div class="row apps">
     <button class="yt" data-app="youtube">YouTube</button>
     <button class="nf" data-app="netflix">Netflix</button>
@@ -90,6 +125,29 @@
   </div>
 
   <button class="hdmi" id="hdmi">🎮 البلايستيشن (HDMI)</button>
+
+  <details>
+    <summary>أزرار إضافية ▾</summary>
+    <div class="nums">
+      <button data-key="KEY_1">1</button><button data-key="KEY_2">2</button><button data-key="KEY_3">3</button>
+      <button data-key="KEY_4">4</button><button data-key="KEY_5">5</button><button data-key="KEY_6">6</button>
+      <button data-key="KEY_7">7</button><button data-key="KEY_8">8</button><button data-key="KEY_9">9</button>
+      <button data-key="KEY_CH_LIST" style="font-size:13px">القنوات</button><button data-key="KEY_0">0</button><button data-key="KEY_GUIDE" style="font-size:13px">الدليل</button>
+    </div>
+    <div class="grid4">
+      <button data-key="KEY_INFO">ℹ︎ معلومات</button>
+      <button data-key="KEY_CAPTION">الترجمة</button>
+      <button data-key="KEY_TOOLS">الأدوات</button>
+      <button data-key="KEY_STOP">⏹ إيقاف</button>
+      <button data-key="KEY_MENU">القائمة</button>
+      <button data-key="KEY_EXIT">خروج</button>
+    </div>
+    <label>اكتب على التلفزيون (لما تكون خانة بحث مفتوحة):</label>
+    <form class="row" id="typeForm" autocomplete="off" style="gap:8px">
+      <input class="field" id="typeText" enterkeyhint="send" placeholder="مثلاً: اسم مسلسل">
+      <button type="submit" style="flex:none;width:70px;height:auto">أرسل</button>
+    </form>
+  </details>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -106,6 +164,12 @@
     <option value="KEY_HDMI1">HDMI 1</option><option value="KEY_HDMI2">HDMI 2</option>
     <option value="KEY_HDMI3">HDMI 3</option><option value="KEY_HDMI4">HDMI 4</option>
   </select>
+  <label>المساعد Gemini (اختياري، عشان يفهم أي كلام):</label>
+  <div id="gemState" class="sub" style="margin-bottom:6px"></div>
+  <input class="field" id="gemKey" placeholder="الصق مفتاح Gemini API هنا" autocomplete="off">
+  <button class="item" id="gemSave" style="text-align:center">احفظ المفتاح</button>
+  <label>لغة التكلّم:</label>
+  <select id="lang"><option value="ar-SA">عربي</option><option value="en-US">English</option></select>
   <button class="item" style="text-align:center;margin-top:16px" onclick="dlg.close()">تم</button>
 </dialog>
 
@@ -128,6 +192,7 @@ async function status() {
     $('#dot').className = 'dot ' + (s.power === 'on' ? 'on' : s.power ? 'off' : '');
     $('#hdmiSel').value = s.hdmi || 'KEY_HDMI';
     $('#dlgInfo').textContent = s.paired ? '✔ مربوط بالتلفزيون' : 'غير مربوط';
+    $('#gemState').textContent = s.gemini ? '✔ Gemini مفعّل' : 'غير مفعّل — الأوامر البسيطة تشتغل بدونه';
     const b = $('#banner');
     if (s.pairing.state === 'waiting') { b.textContent = '📺 شوف شاشة التلفزيون واضغط «السماح / Allow» بالريموت العادي.'; b.classList.add('show'); }
     else if (!s.paired && s.ip) { b.textContent = 'التلفزيون مو مربوط. اضغط أي زر وبيطلع طلب «السماح» على التلفزيون.'; b.classList.add('show'); }
@@ -169,6 +234,40 @@ $('#scan').onclick = async () => {
       $('#list').append(b); });
   } catch (e) { $('#list').textContent = '✖ ' + e.message; }
 };
+
+// ---------- المساعد والصوت ----------
+const reply = m => { const r = $('#reply'); r.textContent = m; r.classList.add('show'); };
+async function ask(text) {
+  text = text.trim(); if (!text) return;
+  $('#aiText').value = ''; reply('… ' + text);
+  await run(async () => { const r = await api('ask', { text }); reply(r.reply); });
+}
+$('#aiForm').onsubmit = e => { e.preventDefault(); ask($('#aiText').value); };
+$('#typeForm').onsubmit = e => { e.preventDefault(); const t = $('#typeText').value.trim(); if (t) run(() => api('text', { text:t }), 'انكتب على التلفزيون'); $('#typeText').value = ''; };
+
+let lang = 'ar-SA'; try { lang = localStorage.getItem('lang') || lang; } catch {}
+$('#lang').value = lang;
+$('#lang').onchange = e => { lang = e.target.value; try { localStorage.setItem('lang', lang); } catch {} };
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$('#mic').onclick = () => {
+  buzz();
+  if (rec) return rec.stop();
+  if (!SR || !window.isSecureContext) {
+    // المتصفح ما يسمح بالمايك على رابط http — نستخدم مايك الكيبورد بدلاً منه
+    $('#aiText').focus();
+    return toast('اضغط 🎤 اللي في كيبورد التلفون وتكلّم، بعدين ➤');
+  }
+  rec = new SR(); rec.lang = lang; rec.interimResults = true; rec.maxAlternatives = 1;
+  $('#mic').classList.add('rec'); reply('🎤 أسمعك…');
+  let finalText = '';
+  rec.onresult = e => { const t = [...e.results].map(r => r[0].transcript).join(' '); $('#aiText').value = t; if (e.results[e.results.length-1].isFinal) finalText = t; };
+  rec.onerror = e => { toast('المايك: ' + e.error); };
+  rec.onend = () => { $('#mic').classList.remove('rec'); rec = null; const t = finalText || $('#aiText').value; if (t) ask(t); else $('#reply').classList.remove('show'); };
+  rec.start();
+};
+$('#gemSave').onclick = () => run(async () => { await api('gemini-key', { key:$('#gemKey').value }); $('#gemKey').value = ''; }, 'انحفظ');
 
 status(); setInterval(status, 4000);
 document.addEventListener('visibilitychange', () => !document.hidden && status());

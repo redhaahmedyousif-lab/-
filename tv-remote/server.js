@@ -10,13 +10,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const WebSocket = require('ws');
+const assistant = require('./assistant');
 
 const PORT = Number(process.env.PORT) || 8686;
 const CONFIG_FILE = path.join(__dirname, 'config.json');
 const APP_NAME = 'Redha Remote';
 
 // ---------- الإعدادات ----------
-let config = { tvIp: process.env.TV_IP || null, token: null, mac: null, hdmi: 'KEY_HDMI', info: null };
+let config = { tvIp: process.env.TV_IP || null, token: null, mac: null, hdmi: 'KEY_HDMI', info: null, geminiKey: null, geminiModel: null };
 try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))); } catch {}
 const save = () => fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
 const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a);
@@ -139,6 +140,14 @@ async function sendKey(key, cmd = 'Click') {
     params: { Cmd: cmd, DataOfCmd: key, Option: 'false', TypeOfRemote: 'SendRemoteKey' } }));
 }
 
+// كتابة نص في لوحة مفاتيح التلفزيون (لما تكون خانة بحث مفتوحة)
+async function sendText(text) {
+  const s = await connect();
+  s.send(JSON.stringify({ method: 'ms.remote.control',
+    params: { Cmd: Buffer.from(String(text)).toString('base64'), DataOfCmd: 'base64', TypeOfRemote: 'SendInputString' } }));
+  s.send(JSON.stringify({ method: 'ms.remote.control', params: { TypeOfRemote: 'SendInputEnd' } }));
+}
+
 // ---------- 3) التطبيقات ----------
 let installedApps = [];
 const APPS = {
@@ -212,8 +221,26 @@ async function hdmi() {
 }
 
 // ---------- الخادم ----------
-const ALLOWED_KEYS = new Set(['KEY_VOLUP', 'KEY_VOLDOWN', 'KEY_MUTE', 'KEY_UP', 'KEY_DOWN', 'KEY_LEFT', 'KEY_RIGHT',
-  'KEY_ENTER', 'KEY_RETURN', 'KEY_HOME', 'KEY_SOURCE', 'KEY_CHUP', 'KEY_CHDOWN', 'KEY_PLAY', 'KEY_PAUSE', 'KEY_MENU', 'KEY_EXIT']);
+const ALLOWED_KEYS = new Set(assistant.NAV_KEYS);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// كل الأوامر اللي يقدر المساعد ينفذها (نفس أزرار الصفحة)
+async function runAction(name, a) {
+  if (name === 'press_keys') {
+    const keys = (a.keys || []).filter(k => ALLOWED_KEYS.has(k));
+    if (!keys.length) throw new Error('ما في أزرار صالحة');
+    const n = Math.max(1, Math.min(30, Number(a.repeat) || 1));
+    for (let i = 0; i < n; i++) for (const k of keys) { await sendKey(k); await sleep(150); }
+    return `pressed ${keys.join(',')} x${n}`;
+  }
+  if (name === 'launch_app') return `launched ${await launchApp(a.app)}`;
+  if (name === 'power') return `state ${await power(a.action === 'on' ? 'on' : 'off')}`;
+  if (name === 'switch_to_hdmi') { await hdmi(); return 'hdmi'; }
+  if (name === 'type_text') { await sendText(String(a.text || '').slice(0, 200)); return 'typed'; }
+  throw new Error('أمر غير معروف: ' + name);
+}
+const geminiOpts = () => ({ apiKey: process.env.GEMINI_API_KEY || config.geminiKey,
+  model: process.env.GEMINI_MODEL || config.geminiModel || 'gemini-flash-latest' });
 
 function body(req) {
   return new Promise(r => { let d = ''; req.on('data', c => (d += c)); req.on('end', () => { try { r(JSON.parse(d || '{}')); } catch { r({}); } }); });
@@ -230,7 +257,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.headers['x-remote'] !== '1') return send(403, { error: 'bad origin' });
       const p = url.pathname.slice(5);
-      if (p === 'status') return send(200, { tv: config.info, ip: config.tvIp, paired: !!config.token, pairing, hdmi: config.hdmi,
+      if (p === 'status') return send(200, { tv: config.info, ip: config.tvIp, paired: !!config.token, pairing, hdmi: config.hdmi, gemini: !!geminiOpts().apiKey,
         power: config.tvIp ? await powerState() : null });
       if (p === 'discover') return send(200, { tvs: await discover() });
       const b = await body(req);
@@ -249,6 +276,13 @@ const server = http.createServer(async (req, res) => {
       if (p === 'hdmi-port') {
         if (!/^KEY_HDMI[1-4]?$/.test(b.key || '')) return send(400, { error: 'منفذ غير صالح' });
         config.hdmi = b.key; save(); return send(200, { ok: true });
+      }
+      if (p === 'text') { await sendText(String(b.text || '').slice(0, 200)); return send(200, { ok: true }); }
+      if (p === 'ask') return send(200, await assistant.ask(b.text, runAction, geminiOpts()));
+      if (p === 'gemini-key') {
+        const k = String(b.key || '').trim();
+        if (k && !/^[A-Za-z0-9_\-]{20,100}$/.test(k)) return send(400, { error: 'شكل المفتاح غلط' });
+        config.geminiKey = k || null; save(); return send(200, { ok: true, gemini: !!k });
       }
       if (p === 'apps') return send(200, { apps: (await refreshApps()).map(a => ({ id: a.appId, name: a.name })) });
       return send(404, { error: 'not found' });
