@@ -281,7 +281,7 @@ const server = http.createServer(async (req, res) => {
       if (p === 'ask') return send(200, await assistant.ask(b.text, runAction, geminiOpts()));
       if (p === 'gemini-key') {
         const k = String(b.key || '').trim();
-        if (k && !/^[A-Za-z0-9_\-]{20,100}$/.test(k)) return send(400, { error: 'شكل المفتاح غلط' });
+        if (k && !/^[A-Za-z0-9._\-]{20,300}$/.test(k)) return send(400, { error: 'شكل المفتاح غلط' });
         config.geminiKey = k || null; save(); return send(200, { ok: true, gemini: !!k });
       }
       if (p === 'apps') return send(200, { apps: (await refreshApps()).map(a => ({ id: a.appId, name: a.name })) });
