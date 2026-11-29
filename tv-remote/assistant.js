@@ -59,8 +59,13 @@ async function withGemini(text, run, { apiKey, model }) {
   const contents = [...history, { role: 'user', parts: [{ text }] }];
   const done = [];
   for (let round = 0; round < 4; round++) {
-    const r = await postJSON(url, { 'x-goog-api-key': apiKey },
-      { systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: TOOLS, generationConfig: { temperature: 0.3 } });
+    const payload = { systemInstruction: { parts: [{ text: SYSTEM }] }, contents, tools: TOOLS, generationConfig: { temperature: 0.3 } };
+    let r;
+    try { r = await postJSON(url, { 'x-goog-api-key': apiKey }, payload); }
+    catch (e) { // بعض أنواع المفاتيح تنقبل في الرابط بدل الهيدر
+      if (!/API key|permission|unauth|denied|401|403/i.test(e.message)) throw e;
+      r = await postJSON(`${url}?key=${encodeURIComponent(apiKey)}`, {}, payload);
+    }
     const cand = r.candidates && r.candidates[0];
     const parts = (cand && cand.content && cand.content.parts) || [];
     const calls = parts.filter(p => p.functionCall);
