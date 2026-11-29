@@ -292,13 +292,20 @@ const server = http.createServer(async (req, res) => {
     if (!file.startsWith(path.join(__dirname, 'public'))) { res.writeHead(403); return res.end(); }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }); res.end(data);
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); res.end(data);
     });
   } catch (e) { send(500, { error: e.message }); }
 });
 
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') {
+    console.log(`\n✖ في نسخة ثانية من الريموت شغالة على المنفذ ${PORT} (يمكن النسخة القديمة).`);
+    console.log('  سكّر كل النوافذ السوداء الثانية، وبعدين شغّل هذي مرة ثانية.\n');
+  } else console.log('✖', e.message);
+  process.exit(1);
+});
 server.listen(PORT, '0.0.0.0', async () => {
-  console.log('\n📺  ريموت سامسونج شغال');
+  console.log('\n📺  ريموت سامسونج شغال (نسخة 2: مساعد + صوت + أزرار إضافية)');
   for (const i of lanIPv4()) console.log(`    افتح من تلفونك (نفس الواي فاي):  http://${i.address}:${PORT}`);
   console.log('');
   if (!config.tvIp) {
