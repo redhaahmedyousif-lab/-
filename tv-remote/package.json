@@ -1,0 +1,14 @@
+{
+  "name": "samsung-tv-remote",
+  "version": "1.0.0",
+  "description": "Local Samsung TV remote",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "private": true
+}

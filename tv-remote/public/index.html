@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>ريموت التلفزيون</title>
+<meta name="theme-color" content="#0d0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ريموت">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root { --bg:#0d0f14; --card:#181b23; --btn:#232733; --btn2:#2c3140; --txt:#eef0f5; --mut:#8a90a0; --acc:#3d7bff; --red:#e5484d; --ok:#30a46c; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; }
+  body { padding:max(14px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom)); user-select:none; -webkit-user-select:none; }
+  .wrap { max-width:420px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .tv { font-size:15px; font-weight:600; } .sub { font-size:12px; color:var(--mut); margin-top:2px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--mut); display:inline-block; margin-inline-end:6px; }
+  .dot.on{background:var(--ok)} .dot.off{background:var(--red)}
+  button { font:inherit; color:var(--txt); background:var(--btn); border:0; border-radius:16px; cursor:pointer; touch-action:manipulation; transition:transform .06s, background .1s; }
+  button:active { transform:scale(.94); background:var(--btn2); }
+  .row { display:flex; gap:12px; }
+  .row > button { flex:1; height:58px; font-size:15px; font-weight:600; }
+  .power { background:var(--red); } .power:active{background:#c43c40}
+  .gear { width:44px; height:44px; flex:none; font-size:20px; }
+  .pad { direction:ltr; display:grid; grid-template-columns:repeat(3,1fr); gap:10px; background:var(--card); padding:14px; border-radius:28px; }
+  .pad button { aspect-ratio:1; font-size:26px; border-radius:20px; }
+  .pad .ok { background:var(--acc); font-size:18px; font-weight:700; border-radius:50%; }
+  .pad .x { visibility:hidden; }
+  .vol { display:flex; flex-direction:column; gap:10px; flex:1; }
+  .vol button { height:62px; font-size:26px; }
+  .apps button { height:64px; font-size:16px; font-weight:700; }
+  .yt{background:#c4302b} .nf{background:#b20710} .sh{background:#0f6b5a}
+  .hdmi { height:64px; width:100%; font-size:17px; font-weight:700; background:linear-gradient(135deg,#1f3fa8,#3d7bff); }
+  .banner { background:#2a2414; color:#ffd479; border-radius:14px; padding:12px 14px; font-size:14px; line-height:1.6; display:none; }
+  .banner.show{display:block}
+  .toast { position:fixed; inset-inline:16px; bottom:max(20px,env(safe-area-inset-bottom)); max-width:420px; margin:auto; background:#333a4a; padding:12px 14px; border-radius:12px; font-size:14px; opacity:0; transform:translateY(10px); transition:.2s; pointer-events:none; }
+  .toast.show{opacity:1; transform:none}
+  dialog { background:var(--card); color:var(--txt); border:0; border-radius:20px; width:min(92vw,420px); padding:18px; }
+  dialog::backdrop{background:#000a}
+  dialog h3{margin:0 0 10px} dialog .item{display:block;width:100%;text-align:start;padding:12px;margin:6px 0;border-radius:12px;font-size:14px}
+  select{width:100%;padding:10px;border-radius:10px;background:var(--btn);color:var(--txt);border:0;font:inherit}
+  label{font-size:13px;color:var(--mut);display:block;margin:12px 0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="tv"><span id="dot" class="dot"></span><span id="tvName">…</span></div>
+      <div class="sub" id="tvSub"></div>
+    </div>
+    <button class="gear" id="gear" aria-label="الإعدادات">⚙︎</button>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="row">
+    <button class="power" data-power="toggle">⏻ تشغيل / طفي</button>
+  </div>
+
+  <div class="pad">
+    <button class="x"></button><button data-key="KEY_UP" data-repeat aria-label="فوق">▲</button><button class="x"></button>
+    <button data-key="KEY_LEFT" data-repeat aria-label="يسار">◀</button><button class="ok" data-key="KEY_ENTER">OK</button><button data-key="KEY_RIGHT" data-repeat aria-label="يمين">▶</button>
+    <button class="x"></button><button data-key="KEY_DOWN" data-repeat aria-label="تحت">▼</button><button class="x"></button>
+  </div>
+
+  <div class="row">
+    <button data-key="KEY_RETURN">↩︎ رجوع</button>
+    <button data-key="KEY_HOME">⌂ هوم</button>
+  </div>
+
+  <div class="row">
+    <div class="vol">
+      <button data-key="KEY_VOLUP" data-repeat aria-label="علّ الصوت">🔊 ＋</button>
+      <button data-key="KEY_VOLDOWN" data-repeat aria-label="وطّ الصوت">🔉 －</button>
+    </div>
+    <div class="vol"><button data-key="KEY_MUTE" style="height:134px;font-size:18px">🔇<br>كتم</button></div>
+  </div>
+
+  <div class="row apps">
+    <button class="yt" data-app="youtube">YouTube</button>
+    <button class="nf" data-app="netflix">Netflix</button>
+    <button class="sh" data-app="shahid">شاهد</button>
+  </div>
+
+  <button class="hdmi" id="hdmi">🎮 البلايستيشن (HDMI)</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<dialog id="dlg">
+  <h3>الإعدادات</h3>
+  <div id="dlgInfo" class="sub"></div>
+  <button class="item" id="scan">🔍 دوّر على التلفزيون من جديد</button>
+  <div id="list"></div>
+  <button class="item" id="pairBtn">🔗 اربط مرة ثانية</button>
+  <label>زر البلايستيشن يروح لـ:</label>
+  <select id="hdmiSel">
+    <option value="KEY_HDMI">يتنقل بين مداخل HDMI</option>
+    <option value="KEY_HDMI1">HDMI 1</option><option value="KEY_HDMI2">HDMI 2</option>
+    <option value="KEY_HDMI3">HDMI 3</option><option value="KEY_HDMI4">HDMI 4</option>
+  </select>
+  <button class="item" style="text-align:center;margin-top:16px" onclick="dlg.close()">تم</button>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const api = async (p, b) => {
+  const r = await fetch('/api/' + p, b === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json','X-Remote':'1'}, body:JSON.stringify(b) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+};
+let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2200); };
+const buzz = () => navigator.vibrate && navigator.vibrate(12);
+
+async function status() {
+  try {
+    const s = await api('status');
+    $('#tvName').textContent = s.tv ? s.tv.name : 'ما في تلفزيون محدد';
+    $('#tvSub').textContent = s.tv ? `${s.tv.model} · ${s.tv.os} · ${s.ip}` : 'اضغط ⚙︎ للبحث';
+    $('#dot').className = 'dot ' + (s.power === 'on' ? 'on' : s.power ? 'off' : '');
+    $('#hdmiSel').value = s.hdmi || 'KEY_HDMI';
+    $('#dlgInfo').textContent = s.paired ? '✔ مربوط بالتلفزيون' : 'غير مربوط';
+    const b = $('#banner');
+    if (s.pairing.state === 'waiting') { b.textContent = '📺 شوف شاشة التلفزيون واضغط «السماح / Allow» بالريموت العادي.'; b.classList.add('show'); }
+    else if (!s.paired && s.ip) { b.textContent = 'التلفزيون مو مربوط. اضغط أي زر وبيطلع طلب «السماح» على التلفزيون.'; b.classList.add('show'); }
+    else b.classList.remove('show');
+  } catch { $('#tvName').textContent = 'الكمبيوتر مو شغال؟'; $('#tvSub').textContent = 'لازم تكون على واي فاي البيت'; }
+}
+async function run(fn, okMsg) { buzz(); try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast('✖ ' + e.message); } finally { setTimeout(status, 600); } }
+
+// أزرار عادية + ضغط مطوّل يكرر (للصوت والأسهم)
+document.querySelectorAll('[data-key]').forEach(btn => {
+  const k = btn.dataset.key; let timer, delay;
+  const fire = () => run(() => api('key', { key:k }));
+  if (!('repeat' in btn.dataset)) return btn.addEventListener('click', fire);
+  const stop = () => { clearTimeout(delay); clearInterval(timer); };
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); fire(); delay = setTimeout(() => timer = setInterval(fire, 160), 450); });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+});
+document.querySelectorAll('[data-app]').forEach(b => b.addEventListener('click', () => run(() => api('app', { app:b.dataset.app }), 'يفتح ' + b.textContent + '…')));
+document.querySelector('[data-power]').addEventListener('click', () => run(async () => {
+  const r = await api('power', { action:'toggle' });
+  toast({ on:'اشتغل', off:'انطفى', waking:'أرسلت إشارة التشغيل…', standby:'التلفزيون في وضع الاستعداد' }[r.state] || r.state);
+}));
+$('#hdmi').addEventListener('click', () => run(() => api('hdmi', {}), 'حوّلت على HDMI'));
+
+// الإعدادات
+const dlg = $('#dlg');
+$('#gear').onclick = () => dlg.showModal();
+$('#hdmiSel').onchange = e => run(() => api('hdmi-port', { key:e.target.value }), 'انحفظ');
+$('#pairBtn').onclick = () => run(() => api('pair', {}), 'شوف التلفزيون واضغط السماح');
+$('#scan').onclick = async () => {
+  $('#list').textContent = 'أدوّر… (ممكن ياخذ ثواني)';
+  try {
+    const { tvs } = await api('discover');
+    $('#list').innerHTML = '';
+    if (!tvs.length) return $('#list').textContent = 'ما لقيت شي. تأكد التلفزيون شغال.';
+    tvs.forEach(t => { const b = document.createElement('button'); b.className = 'item';
+      b.textContent = `📺 ${t.name} — ${t.model} — ${t.os} — ${t.ip}`;
+      b.onclick = () => run(async () => { await api('select', { ip:t.ip }); await api('pair', {}); }, 'شوف التلفزيون واضغط السماح');
+      $('#list').append(b); });
+  } catch (e) { $('#list').textContent = '✖ ' + e.message; }
+};
+
+status(); setInterval(status, 4000);
+document.addEventListener('visibilitychange', () => !document.hidden && status());
+</script>
+</body>
+</html>
