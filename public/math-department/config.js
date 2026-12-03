@@ -6,5 +6,6 @@ window.MD_CONFIG = {
   clientId: '',     // معرّف التطبيق (Application (client) ID) من Entra ID
   tenantId: '',     // معرّف المستأجر أو النطاق، مثل contoso.onmicrosoft.com
   siteUrl: '',      // موقع SharePoint للقسم، مثل https://contoso.sharepoint.com/sites/MathDept
-  channelLink: ''   // اختياري: «الحصول على رابط القناة» من Teams لإرسال نبض القسم إليها
+  channelLink: '',  // اختياري: «الحصول على رابط القناة» من Teams لإرسال نبض القسم إليها
+  teamsAppId: ''    // المرحلة 3: معرّف تطبيق Teams الذي يطبعه build-teams-package.mjs (لروابط الإشعارات العميقة)
 };

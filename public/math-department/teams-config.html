@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إضافة منصة القسم</title>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#12152b,#e8eaf6);--mute:light-dark(#596080,#a2a8c6);--blue:light-dark(#2638c9,#8b98ff)}
+body{margin:0;padding:24px;font:16px/1.7 "Segoe UI",Tahoma,system-ui,sans-serif;color:var(--ink);background:transparent}
+h1{font-size:22px;margin:0 0 8px;color:var(--blue)}
+p{margin:0 0 10px;color:var(--mute);max-width:60ch}
+label{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:16px}
+input{width:18px;height:18px;accent-color:var(--blue)}
+</style>
+</head>
+<body>
+<h1>منصة قسم الرياضيات في هذه القناة</h1>
+<p>يرى المعلم الأول في هذا التبويب لوحة القسم، ويرى كل معلم مساحته الخاصة فقط، بالصلاحيات نفسها التي تفرضها SharePoint.</p>
+<fieldset style="border:0;padding:0">
+  <legend style="font-weight:600;margin-bottom:4px">الصفحة التي يفتح عليها التبويب</legend>
+  <label><input type="radio" name="view" value="pulse" checked> نبض القسم</label>
+  <label><input type="radio" name="view" value="tasks"> المهام والمتابعات</label>
+  <label><input type="radio" name="view" value="visits"> الزيارات الصفية</label>
+</fieldset>
+<p id="err" role="alert"></p>
+<script src="vendor/MicrosoftTeams-2.59.0.min.js"></script>
+<script>
+{
+  const base = location.href.replace(/[^/]*([?#].*)?$/, '');
+  const names = { pulse: 'نبض القسم', tasks: 'متابعات القسم', visits: 'الزيارات الصفية' };
+  const T = window.microsoftTeams;
+  T.app.initialize().then(() => {
+    T.pages.config.registerOnSaveHandler(ev => {
+      const v = document.querySelector('input[name=view]:checked').value;
+      T.pages.config.setConfig({
+        entityId: 'mathdept-' + v,
+        contentUrl: base + 'index.html?inTeams=1#' + v,
+        websiteUrl: base + 'index.html#' + v,
+        suggestedDisplayName: names[v]
+      }).then(() => ev.notifySuccess()).catch(e => ev.notifyFailure(String(e && e.message || e)));
+    });
+    T.pages.config.setValidityState(true);
+  }).catch(e => { document.getElementById('err').textContent = 'افتح هذه الصفحة من داخل Teams. ' + (e && e.message || ''); });
+}
+</script>
+</body>
+</html>

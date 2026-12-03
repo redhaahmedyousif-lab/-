@@ -30,11 +30,14 @@ window.MDBackend = (() => {
   let siteId = null, lists = {}, ids = {}, baseP = null;
   let state = 'local', error = '', isLead = false, myTid = null;
   let timer = null, running = null, again = false, poll = null;
+  // داخل Teams: يضيف البيان inTeams=1 إلى رابط التبويب
+  const inTeams = /[?&]inTeams=1(&|$)/.test(location.search);
+  let teamsCtx = null;
 
   function cfg() {
     let local = {};
     try { local = JSON.parse(localStorage.getItem(CK) || '{}'); } catch (e) { /* لا شيء */ }
-    const c = Object.assign({ clientId: '', tenantId: '', siteUrl: '', channelLink: '' }, window.MD_CONFIG || {});
+    const c = Object.assign({ clientId: '', tenantId: '', siteUrl: '', channelLink: '', teamsAppId: '' }, window.MD_CONFIG || {});
     for (const k of Object.keys(local)) if (local[k]) c[k] = local[k];
     return c;
   }
@@ -52,7 +55,35 @@ window.MDBackend = (() => {
       document.head.append(s);
     });
   }
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('تعذّر تحميل ' + src)); document.head.append(s); });
+  }
+  /* Teams: تهيئة SDK، قراءة السياق (المستخدم، السمة، الصفحة الفرعية المطلوبة) ومتابعة تغيير السمة */
+  async function initTeams() {
+    if (!window.microsoftTeams) await loadScript('vendor/MicrosoftTeams-2.59.0.min.js');
+    const T = window.microsoftTeams;
+    await T.app.initialize();
+    teamsCtx = await T.app.getContext();
+    if (app && app.theme) { app.theme(teamsCtx.app && teamsCtx.app.theme); T.app.registerOnThemeChangeHandler(t => app.theme(t)); }
+    return teamsCtx;
+  }
+  /* داخل Teams: مصادقة التطبيقات المتداخلة (NAA) بحساب Teams نفسه، بلا إعادة توجيه ولا تسجيل دخول ثانٍ */
+  async function initTeamsAuth() {
+    const c = cfg(), T = window.microsoftTeams;
+    if (!(T.nestedAppAuth && T.nestedAppAuth.isNAAChannelRecommended && T.nestedAppAuth.isNAAChannelRecommended()))
+      throw new Error('نسخة Teams هذه لا تدعم تسجيل الدخول المدمج. حدّث Teams أو افتح المنصة في المتصفح.');
+    await loadMsal();
+    pca = await window.msal.createNestablePublicClientApplication({ auth: { clientId: c.clientId, authority: 'https://login.microsoftonline.com/' + (c.tenantId || 'organizations') } });
+    account = pca.getActiveAccount() || pca.getAllAccounts()[0] || null;
+    if (!account) {
+      try { const r = await pca.ssoSilent({ scopes: BASE_SCOPES, loginHint: teamsCtx && teamsCtx.user && teamsCtx.user.loginHint }); account = r.account; }
+      catch (e) { account = null; }
+    }
+    if (account) pca.setActiveAccount(account);
+    return !!account;
+  }
   async function initAuth() {
+    if (inTeams) { if (!teamsCtx) await initTeams(); return initTeamsAuth(); }
     if (!/^https?:$/.test(location.protocol)) throw new Error('الاتصال بـ Microsoft 365 يتطلب فتح المنصة من رابط https وليس من ملف محلي');
     const c = cfg();
     await loadMsal();
@@ -150,39 +181,32 @@ window.MDBackend = (() => {
     return { core, ev };
   }
 
-  async function load() {
-    await resolveSite();
-    const missing = REQUIRED.filter(n => !lists[n]);
-    if (missing.length) { const e = new Error('قوائم SharePoint غير مهيأة: ' + missing.join('، ') + '. شغّل سكربت التهيئة أولًا.'); e.code = 'provision'; throw e; }
-    const meR = await gx('GET', '/me?$select=mail,userPrincipalName,displayName');
-    me = { email: lc(meR.mail || meR.userPrincipalName), name: meR.displayName };
-    const visitLists = Object.keys(lists).filter(n => n.startsWith('MD_Visits_'));
-    const names = [...REQUIRED, ...visitLists];
-    const data = {};
-    await Promise.all(names.map(async n => { try { data[n] = await allItems(lists[n]); } catch (e) { if (e.status === 403 || e.status === 404) data[n] = []; else throw e; } }));
-    ids = {};
+  /* تجميع الحالة من عناصر القوائم الخام: دالة نقية يستخدمها المتصفح وخدمة التذكيرات المجدولة */
+  function assemble(data) {
+    const ids = {};
+    const visitLists = Object.keys(data).filter(n => n.startsWith('MD_Visits_'));
     const idx = (n, it, appId) => { (ids[n] = ids[n] || {})[appId] = it.id; };
 
     const S = { v: 2, settings: {}, units: [], pub: null, teachers: [], progress: {}, tasks: [], visits: [], assessments: [], ann: [], res: [], log: [] };
-    const setIt = data.MD_Settings.find(i => i.fields.Title === 'settings');
+    const setIt = (data.MD_Settings || []).find(i => i.fields.Title === 'settings');
     const stored = setIt ? (P(setIt.fields.Data) || {}) : {};
     if (setIt) idx('MD_Settings', setIt, 'settings');
     S.settings = stored.settings || {}; S.units = stored.units || []; S.pub = stored.pub || null;
-    data.MD_Teachers.forEach(i => { const d = P(i.fields.Data) || {}; idx('MD_Teachers', i, i.fields.Title); S.teachers.push({ id: i.fields.Title, name: d.name || i.fields.Title, email: lc(i.fields.Email || d.email), periods: +d.periods || 0, sections: d.sections || [], committees: d.committees || [] }); });
+    (data.MD_Teachers || []).forEach(i => { const d = P(i.fields.Data) || {}; idx('MD_Teachers', i, i.fields.Title); S.teachers.push({ id: i.fields.Title, name: d.name || i.fields.Title, email: lc(i.fields.Email || d.email), periods: +d.periods || 0, sections: d.sections || [], committees: d.committees || [] }); });
     S.teachers.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-    data.MD_Tasks.forEach(i => {
+    (data.MD_Tasks || []).forEach(i => {
       const d = P(i.fields.Data); if (!d) return; idx('MD_Tasks', i, d.id);
       const st = {}; (d.assignees || []).forEach(tid => { const o = (d.ov || {})[tid]; st[tid] = o ? { s: o.s, p: o.p, ts: o.ts, at: stamp(o.ts) } : { s: 'new', p: 0, ts: 0, at: d.created || '' }; });
       S.tasks.push({ id: d.id, title: d.title, type: d.type, due: d.due, pri: d.pri, w: d.w, notes: d.notes || '', created: d.created, st, ov: d.ov || {}, hidden: d.hidden || [], replies: (d.replies || []).slice(), att: (d.att || []).slice() });
     });
     visitLists.forEach(n => (data[n] || []).forEach(i => { const d = P(i.fields.Data); if (!d) return; idx(n, i, d.id); S.visits.push(d); }));
-    data.MD_Assessments.forEach(i => { const d = P(i.fields.Data); if (!d) return; idx('MD_Assessments', i, d.id); S.assessments.push(d); });
-    data.MD_Board.forEach(i => { const d = P(i.fields.Data); if (!d) return; idx('MD_Board', i, d.id); const k = d.kind; delete d.kind; (k === 'res' ? S.res : S.ann).push(d); });
+    (data.MD_Assessments || []).forEach(i => { const d = P(i.fields.Data); if (!d) return; idx('MD_Assessments', i, d.id); S.assessments.push(d); });
+    (data.MD_Board || []).forEach(i => { const d = P(i.fields.Data); if (!d) return; idx('MD_Board', i, d.id); const k = d.kind; delete d.kind; (k === 'res' ? S.res : S.ann).push(d); });
 
     // تطبيق الأحداث بعد التحقق من كاتبها
     const byEmail = {}; S.teachers.forEach(t => { if (t.email) byEmail[t.email] = t.id; });
     const leadEmail = lc(S.settings.leadEmail);
-    const evs = data.MD_Updates.map(i => ({ kind: i.fields.Title, ref: i.fields.Ref, d: P(i.fields.Data) || {}, ts: Date.parse(i.createdDateTime) || 0, author: lc(i.createdBy && i.createdBy.user && (i.createdBy.user.email || i.createdBy.user.userPrincipalName)) })).sort((a, b) => a.ts - b.ts);
+    const evs = (data.MD_Updates || []).map(i => ({ kind: i.fields.Title, ref: i.fields.Ref, d: P(i.fields.Data) || {}, ts: Date.parse(i.createdDateTime) || 0, author: lc(i.createdBy && i.createdBy.user && (i.createdBy.user.email || i.createdBy.user.userPrincipalName)) })).sort((a, b) => a.ts - b.ts);
     const task = id => S.tasks.find(k => k.id === id);
     for (const e of evs) {
       const lead = !!leadEmail && e.author === leadEmail, tid = byEmail[e.author];
@@ -206,6 +230,22 @@ window.MDBackend = (() => {
     S.tasks.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     S.visits.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
+    return { S, ids, leadEmail, byEmail };
+  }
+
+  async function load() {
+    await resolveSite();
+    const missing = REQUIRED.filter(n => !lists[n]);
+    if (missing.length) { const e = new Error('قوائم SharePoint غير مهيأة: ' + missing.join('، ') + '. شغّل سكربت التهيئة أولًا.'); e.code = 'provision'; throw e; }
+    const meR = await gx('GET', '/me?$select=mail,userPrincipalName,displayName');
+    me = { email: lc(meR.mail || meR.userPrincipalName), name: meR.displayName };
+    const visitLists = Object.keys(lists).filter(n => n.startsWith('MD_Visits_'));
+    const names = [...REQUIRED, ...visitLists];
+    const data = {};
+    await Promise.all(names.map(async n => { try { data[n] = await allItems(lists[n]); } catch (e) { if (e.status === 403 || e.status === 404) data[n] = []; else throw e; } }));
+    const A = assemble(data);
+    ids = A.ids;
+    const S = A.S, leadEmail = A.leadEmail, byEmail = A.byEmail;
     isLead = !!leadEmail && me.email === leadEmail;
     myTid = byEmail[me.email] || null;
     baseP = proj(S);
@@ -332,10 +372,15 @@ window.MDBackend = (() => {
     return S;
   }
   async function signIn() {
+    if (inTeams) {
+      if (!pca) await initAuth();
+      const r = await pca.acquireTokenPopup({ scopes: BASE_SCOPES, loginHint: teamsCtx && teamsCtx.user && teamsCtx.user.loginHint });
+      pca.setActiveAccount(r.account); location.reload(); return;
+    }
     if (!pca) await initAuth();
     await pca.loginRedirect({ scopes: BASE_SCOPES, prompt: 'select_account' });
   }
-  async function signOut() { if (pca) await pca.logoutRedirect({ account, postLogoutRedirectUri: location.origin + location.pathname }); }
+  async function signOut() { if (inTeams) return; if (pca) await pca.logoutRedirect({ account, postLogoutRedirectUri: location.origin + location.pathname }); }
 
   async function sendMail(to, subject, text) {
     const rec = String(to || '').split(/[,;]/).map(s => s.trim()).filter(Boolean).map(a => ({ emailAddress: { address: a } }));
@@ -361,12 +406,19 @@ window.MDBackend = (() => {
       { body: { contentType: 'html', content: '<attachment id="pulse"></attachment>' }, attachments: [{ id: 'pulse', contentType: 'application/vnd.microsoft.card.adaptive', content: J(card) }] }, ['ChannelMessage.Send']);
   }
 
+  /* رابط Teams يفتح المنصة على تكليف أو زيارة بعينها داخل التبويب الشخصي */
+  function deepLink(sub) {
+    const id = cfg().teamsAppId; if (!id) return '';
+    return 'https://teams.microsoft.com/l/entity/' + id + '/me?context=' + encodeURIComponent(J({ subEntityId: sub }));
+  }
+  function subPage() { return teamsCtx && teamsCtx.page && teamsCtx.page.subPageId || ''; }
+
   return {
-    start, signIn, signOut, schedule, syncNow, refresh, sendMail, createEvent, deleteEvent, postChannel, parseChannel, cfg, saveCfg, configured,
+    start, deepLink, subPage, inTeams, signIn, signOut, schedule, syncNow, refresh, sendMail, createEvent, deleteEvent, postChannel, parseChannel, cfg, saveCfg, configured,
     get active() { return state !== 'local' && !!baseP; },
     get state() { return state; }, get error() { return error; },
     get isLead() { return isLead; }, get myTid() { return myTid; }, get me() { return me; },
     get hasChannel() { return !!parseChannel(cfg().channelLink); },
-    _proj: proj, _diff: diff
+    _proj: proj, _diff: diff, _assemble: assemble
   };
 })();

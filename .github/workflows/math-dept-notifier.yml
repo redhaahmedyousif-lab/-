@@ -1,0 +1,55 @@
+# تذكيرات منصة قسم الرياضيات (المرحلة 3)
+# - يومي: 07:00 بتوقيت مسقط (03:00 UTC) من الأحد إلى الخميس، والخدمة نفسها تتحقق من أيام الدوام (MD_WORKDAYS).
+# - أسبوعي: نبض القسم يوم الخميس 13:00 بتوقيت مسقط (09:00 UTC).
+# لا يعمل إلا بعد ضبط متغير المستودع MD_NOTIFIER_ENABLED=true والأسرار أدناه.
+# ملاحظة: جداول GitHub لا تعمل إلا من الفرع الافتراضي، وقد تتأخر بضع دقائق.
+name: math-dept-notifier
+
+on:
+  schedule:
+    - cron: '0 3 * * 0-4'
+    - cron: '0 9 * * 4'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'daily أو weekly'
+        required: true
+        default: daily
+        type: choice
+        options: [daily, weekly]
+      dry_run:
+        description: 'تجربة بلا إرسال'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    if: vars.MD_NOTIFIER_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run notifier
+        env:
+          MD_TENANT_ID: ${{ secrets.MD_TENANT_ID }}
+          MD_CLIENT_ID: ${{ secrets.MD_CLIENT_ID }}
+          MD_CLIENT_SECRET: ${{ secrets.MD_CLIENT_SECRET }}
+          MD_SITE_URL: ${{ secrets.MD_SITE_URL }}
+          MD_TEAMS_APP_ID: ${{ vars.MD_TEAMS_APP_ID }}
+          MD_WEBHOOK_URL: ${{ secrets.MD_WEBHOOK_URL }}
+          MD_MAIL_SENDER: ${{ vars.MD_MAIL_SENDER }}
+          MD_TZ: ${{ vars.MD_TZ || 'Asia/Muscat' }}
+          MD_WORKDAYS: ${{ vars.MD_WORKDAYS || '0,1,2,3,4' }}
+          SCHEDULE: ${{ github.event.schedule }}
+          IN_MODE: ${{ inputs.mode }}
+          IN_DRY: ${{ inputs.dry_run }}
+        run: |
+          if [ "$SCHEDULE" = "0 9 * * 4" ]; then MODE=weekly; elif [ -n "$SCHEDULE" ]; then MODE=daily; else MODE="$IN_MODE"; fi
+          FLAGS=""; [ "$IN_DRY" = "true" ] && FLAGS="--dry-run"
+          node tools/math-department/notifier/notify.mjs "$MODE" $FLAGS

@@ -235,6 +235,24 @@ function pulseText(){const p=pulse();return`نبض قسم الرياضيات —
 ${p.al.slice(0,4).map((a,i)=>`${i+1}. ${a.t}`).join('\n')||'لا توجد أولويات حرجة.'}`}
 function adaptiveCard(){const p=pulse();return{type:'AdaptiveCard',$schema:'http://adaptivecards.io/schemas/adaptive-card.json',version:'1.4',rtl:true,body:[{type:'TextBlock',size:'Large',weight:'Bolder',text:'نبض قسم الرياضيات — الأسبوع '+p.week,wrap:true},{type:'FactSet',facts:[{title:'الالتزام بالمواعيد',value:pct(p.rate)},{title:'المتأخر',value:String(p.lt)},{title:'زيارات خلال 7 أيام',value:String(p.up.length)},{title:'فجوة المنهج',value:pct(p.gapAvg)},{title:'عدالة الأعباء',value:p.fair+'%'}]},{type:'TextBlock',weight:'Bolder',text:'أولويات الأسبوع',wrap:true},...p.al.slice(0,4).map(a=>({type:'TextBlock',text:'• '+a.t,wrap:true}))]}}
 
+/* ============ تذكيرات يومية لكل معلم (تستخدمها خدمة التذكيرات في Teams) ============ */
+function teacherDigest(tid){const td=today(),t2=addD(td,2);
+ const mine=assignments().filter(x=>x.tid===tid&&x.a.s!=='done');
+ const row=x=>({id:x.k.id,title:x.k.title,due:x.k.due});
+ return{tid,name:tn(tid),email:(T(tid)||{}).email||'',
+  overdue:mine.filter(x=>x.k.due<td).sort((a,b)=>a.k.due<b.k.due?-1:1).map(row),
+  soon:mine.filter(x=>x.k.due>=td&&x.k.due<=t2).sort((a,b)=>a.k.due<b.k.due?-1:1).map(row),
+  visits:S.visits.filter(v=>v.tid===tid&&v.status==='planned'&&v.date>=td&&v.date<=t2).map(v=>({id:v.id,date:v.date,period:v.period,cls:v.cls})),
+  unread:S.visits.filter(v=>v.tid===tid&&v.status==='done'&&!v.ack).map(v=>({id:v.id,date:v.date}))}}
+function digestText(d){const p=[];
+ if(d.overdue.length)p.push(`${d.overdue.length} متأخرة (أقدمها «${d.overdue[0].title}»)`);
+ if(d.soon.length)p.push(`${d.soon.length} مستحقة خلال يومين${d.overdue.length?'':` (أقربها «${d.soon[0].title}» ${fmt(d.soon[0].due)})`}`);
+ if(d.visits.length)p.push(`زيارة صفية ${fmt(d.visits[0].date)} الحصة ${d.visits[0].period} للشعبة ${d.visits[0].cls}`);
+ if(d.unread.length)p.push(`ملاحظات زيارة ${fmt(d.unread[0].date)} بانتظار اطلاعك`);
+ return p.length?'لديك: '+p.join('، ')+'.':''}
+function digestTarget(d){const k=d.overdue[0]||d.soon[0];if(k)return'task:'+k.id;const v=d.visits[0]||d.unread[0];return v?'visit:'+v.id:''}
+function leadDigest(){const p=pulse(),h=p.al.filter(a=>a.l==='h');return{text:`نبض اليوم: الالتزام ${pct(p.rate)}، المتأخر ${p.lt}، زيارات خلال 7 أيام ${p.up.length}${h.length?'. أولوية: '+h[0].t:''}.`,high:h.length}}
+
 /* ============ النوافذ ============ */
 function modal(title,body,btns){$('#dlgT').textContent=title;$('#dlgB').innerHTML=body;$('#dlgF').innerHTML=(btns||[]).map(b=>`<button class="btn ${b.c||''}" data-act="${b.act}" ${b.id?`data-id="${esc(b.id)}"`:''}>${esc(b.l)}</button>`).join('')+'<span class="sp"></span><button class="btn" data-act="close">إلغاء</button>';const d=$('#dlg');if(!d.open){try{d.showModal()}catch(e){d.setAttribute('open','')}}}
 const closeM=()=>{const d=$('#dlg');try{d.close()}catch(e){d.removeAttribute('open')}};
@@ -343,7 +361,7 @@ function taskDetail(id){
  <h3 style="margin-top:14px">الردود والملاحظات</h3>
  ${k.replies.map(r=>`<div class="reply"><b>${esc(r.by==='lead'?S.settings.lead:tn(r.by))}</b> <span class="note">${esc(r.at)}</span><div>${esc(r.text)}</div></div>`).join('')||'<p class="note">لا ردود بعد.</p>'}
  <label class="f" for="rpT">ردّ أو ملاحظة</label><textarea id="rpT" style="min-height:70px" placeholder="اكتب ردك…"></textarea>`,
- [{l:'إرسال الرد',act:'addReply',id:k.id,c:'pri'},...(UI.role==='lead'?[{l:'تعديل التكليف',act:'editTask',id:k.id},{l:'تذكير عبر Teams/Outlook',act:'remindTask',id:k.id},{l:'حذف',act:'delTask',id:k.id,c:'danger'}]:[])]);
+ [{l:'إرسال الرد',act:'addReply',id:k.id,c:'pri'},...(B&&B.deepLink('x')?[{l:'نسخ رابط Teams',act:'copyDeep',id:'task:'+k.id}]:[]),...(UI.role==='lead'?[{l:'تعديل التكليف',act:'editTask',id:k.id},{l:'تذكير عبر Teams/Outlook',act:'remindTask',id:k.id},{l:'حذف',act:'delTask',id:k.id,c:'danger'}]:[])]);
 }
 
 function vVisits(){
@@ -446,7 +464,7 @@ function connCard(){if(!B)return'';const c=B.cfg();
  if(live())return`<div class="card" style="margin-bottom:18px"><h3>متصل بـ Microsoft 365</h3><p>${esc(B.me.name)} · <span dir="ltr">${esc(B.me.email)}</span> · ${B.isLead?'المعلم الأول':'معلم'}<br><span class="note" dir="ltr">${esc(c.siteUrl)}</span></p>
   <p class="note">الحالة: ${esc((CONN[B.state]||[''])[0])}${B.error?' — '+esc(B.error):''}. تُحدَّث البيانات تلقائيًا كل 90 ثانية.</p>
   <label class="f" for="cCh">رابط قناة Teams لنشر «نبض القسم» (اختياري)</label><input type="url" id="cCh" dir="ltr" value="${esc(c.channelLink)}" placeholder="https://teams.microsoft.com/l/channel/…">
-  <div class="row" style="margin-top:10px"><button class="btn" data-act="saveChannel">حفظ رابط القناة</button><button class="btn" data-act="refreshNow">تحديث الآن</button><button class="btn" data-act="migrate">رفع بيانات المرحلة 1</button><button class="btn" data-act="signOut">تسجيل الخروج</button></div></div>`;
+  <div class="row" style="margin-top:10px"><button class="btn" data-act="saveChannel">حفظ رابط القناة</button><button class="btn" data-act="refreshNow">تحديث الآن</button><button class="btn" data-act="migrate">رفع بيانات المرحلة 1</button>${B.inTeams?'':'<button class="btn" data-act="signOut">تسجيل الخروج</button>'}</div></div>`;
  return`<div class="card" style="margin-bottom:18px"><h3>الاتصال بـ Microsoft 365 (المرحلة 2)</h3><p>عند الاتصال تُحفظ البيانات في قوائم SharePoint الخاصة بالقسم، ويدخل كل معلم بحساب المدرسة ليرى مساحته من جهازه. تتطلب تسجيل التطبيق في Entra ID وتشغيل سكربت التهيئة مرة واحدة (انظر دليل المرحلة 2).</p>
   <div class="grid2"><div><label class="f" for="cId">معرّف التطبيق (Client ID)</label><input type="text" id="cId" dir="ltr" value="${esc(c.clientId)}"></div><div><label class="f" for="cTen">المستأجر (Tenant ID أو النطاق)</label><input type="text" id="cTen" dir="ltr" value="${esc(c.tenantId)}"></div>
   <div><label class="f" for="cSite">رابط موقع SharePoint للقسم</label><input type="url" id="cSite" dir="ltr" value="${esc(c.siteUrl)}" placeholder="https://contoso.sharepoint.com/sites/MathDept"></div><div><label class="f" for="cCh">رابط قناة Teams (اختياري)</label><input type="url" id="cCh" dir="ltr" value="${esc(c.channelLink)}"></div></div>
@@ -553,6 +571,7 @@ const ACT={
   try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'message',attachments:[{contentType:'application/vnd.microsoft.card.adaptive',content:adaptiveCard()}]})});toast(r.ok||r.status===202?'أُرسلت البطاقة إلى قناة Teams':'رفض Teams الطلب ('+r.status+')')}catch(e){shareDlg('تعذّر الإرسال المباشر','لم يسمح هذا العرض بالاتصال بـ Teams. انسخ البطاقة التالية وأرسلها من Power Automate، أو افتح المنصة من ملفها المحلي:\n\n'+JSON.stringify(adaptiveCard(),null,2),{})}},
  teacherReport:()=>{const tid=$('#repT').value;shareDlg('تقرير '+tn(tid),teacherReportText(tid),{emails:T(tid).email||'',subject:'تقرير متابعة — '+tn(tid)})},
  copyShare:()=>copy(SHARE.text),
+ copyDeep:d=>copy(B.deepLink(d.id)),
  mailNow:async(d,b)=>{const to=($('#shareTo')||{}).value||SHARE.emails;b.disabled=true;try{await B.sendMail(to,SHARE.subject||'منصة قسم الرياضيات',SHARE.text);closeM();toast('أُرسلت الرسالة من بريدك في Outlook')}catch(e){b.disabled=false;toast('تعذّر الإرسال: '+e.message)}},
  signIn:()=>B.signIn().catch(e=>toast(e.message)),
  signOut:()=>B.signOut(),
@@ -585,6 +604,7 @@ const CHG={
  vTeacher:()=>{const t=T($('#vT').value);$('#vC').innerHTML=t.sections.map(s=>`<option>${esc(s[1])}</option>`).join('');$('#vU').innerHTML=S.units.filter(u=>u.grade===t.sections[0][0]).map(u=>`<option>${esc(u.name)}</option>`).join('')},
  tEdit:(d,el)=>{const[id,f]=d.id.split('|'),t=T(id);if(f==='periods')t.periods=+el.value||0;else if(f==='committees')t.committees=el.value.split(/[،,]/).map(x=>x.trim()).filter(Boolean);else t[f]=el.value.trim();save()}
 };
+if(!globalThis.MD_HEADLESS){
 const MUT=new Set(['setSt','addReply','addAtt','ack']);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=ACT[b.dataset.act];if(!f)return;e.preventDefault();if(preview()&&MUT.has(b.dataset.act)){toast('معاينة للقراءة فقط: يحدّث المعلم هذا من حسابه');return}f(b.dataset,b,e)});
 document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.chg&&CHG[el.dataset.chg]){if(preview()&&(el.dataset.chg==='setP'||el.dataset.chg==='setProg')){toast('معاينة للقراءة فقط');render();return}CHG[el.dataset.chg](el.dataset,el)}
@@ -604,18 +624,22 @@ $('#fileIn').addEventListener('change',async e=>{const file=e.target.files[0];e.
    save();location.hash='results';render();toast(`استُورد ${Object.keys(by).length} اختبار${miss?`، وتُخطّي ${miss} صفًا`:''}`)}}
  catch(err){toast('تعذّرت قراءة الملف، تأكد من الصيغة')}});
 window.addEventListener('hashchange',()=>{render();const h=location.hash.slice(1);if(h.startsWith('me-')){const el=document.getElementById(h);if(el)el.scrollIntoView()}else window.scrollTo(0,0)});
+function openSub(sub){const[kind,id]=String(sub||'').split(':');if(!id)return;
+ if(kind==='task'&&S.tasks.some(k=>k.id===id&&(UI.role==='lead'||k.st[UI.role])))taskDetail(id);
+ else if(kind==='visit'){const v=S.visits.find(x=>x.id===id);if(!v)return;if(UI.role==='lead'){if(v.status==='done')ACT.viewVisit({id});else location.hash='visits'}else{location.hash='me-visits'}}}
 async function boot(){
  if(!B||!B.configured()){render();return}
  $('#main').innerHTML='<p class="empty">جارٍ الاتصال بـ Microsoft 365…</p>';
  try{
-  const R=await B.start({getS:()=>S,setS:x=>{S=x},render,status:connUI,toast,defaults:()=>{const d=seed();return{settings:d.settings,units:d.units}}});
+  const R=await B.start({getS:()=>S,setS:x=>{S=x},render,status:connUI,toast,theme:t=>{document.documentElement.dataset.theme=t==='dark'||t==='contrast'?'dark':'light'},defaults:()=>{const d=seed();return{settings:d.settings,units:d.units}}});
   if(!R){$('#tabs').innerHTML='';$('#main').innerHTML=`<h2>تسجيل الدخول إلى منصة القسم</h2><p class="lead">ادخل بحساب المدرسة في Microsoft 365. ستظهر لك مساحتك أو لوحة القسم حسب دورك.</p><button class="btn pri" data-act="signIn">تسجيل الدخول بحساب المدرسة</button>`;connUI();return}
   S=R;
   if(B.isLead){if(UI.role!=='lead'&&!T(UI.role))UI.role='lead'}
   else if(B.myTid){UI.role=B.myTid}
   else{$('#tabs').innerHTML='';$('#main').innerHTML=`<h2>حسابك غير مسجّل في قسم الرياضيات</h2><p class="lead">دخلت بالحساب <span dir="ltr">${esc(B.me.email)}</span>، وهو غير موجود في قائمة معلمي القسم. اطلب من المعلم الأول إضافتك إلى ملف المعلمين وتشغيل سكربت التهيئة.</p><button class="btn" data-act="signOut">تسجيل الخروج</button>`;connUI();return}
-  saveUI();render();
+  saveUI();render();openSub(B.subPage());
  }catch(e){$('#tabs').innerHTML='';$('#main').innerHTML=`<h2>تعذّر الاتصال بـ Microsoft 365</h2><p class="lead">${esc(e.message||String(e))}</p><div class="row"><button class="btn pri" data-act="signIn">إعادة تسجيل الدخول</button><button class="btn" data-act="disconnect">العودة إلى الوضع المحلي</button></div>`;connUI()}
 }
 boot();
+}else{globalThis.MDApp={setS:x=>{S=x},getS:()=>S,defaults:()=>{const d=seed();return{settings:d.settings,units:d.units}},teacherDigest,digestText,digestTarget,leadDigest,pulseText,adaptiveCard,pulse};}
 }
