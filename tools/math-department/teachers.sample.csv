@@ -1,0 +1,7 @@
+Id,Name,Email,Periods,Sections,Committees
+t1,أ. خالد الحارثي,khalid.h@school.example,18,12:12/1;12:12/2,لجنة الاختبارات
+t2,أ. سعيد البلوشي,saeed.b@school.example,20,11:11/1;11:11/2,لجنة الأنشطة;لجنة الجودة
+t3,أ. محمد الكندي,mohammed.k@school.example,16,10:10/1;10:10/2,
+t4,أ. يوسف الرواحي,yousuf.r@school.example,18,10:10/3;11:11/3,لجنة الاختبارات
+t5,أ. علي الشكيلي,ali.s@school.example,14,12:12/3;10:10/4,
+t6,أ. حمد العامري,hamad.a@school.example,20,11:11/4;12:12/4,لجنة التحصيل;لجنة الأنشطة;لجنة الإرشاد
