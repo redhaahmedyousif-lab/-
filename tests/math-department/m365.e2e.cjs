@@ -132,7 +132,6 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓ ' + m); } else { fail
   addItem('MD_Updates', { Title: 'st', Ref: task.id, Data: JSON.stringify({ tid: 't1', s: 'new', p: 0 }) }, TEACHERS[1].email); // محاولة تزوير
   await L.page.click('[data-act=refreshNow]');
   await L.page.waitForTimeout(1200);
-  const leadState = await L.page.evaluate(() => document.querySelector('#main').textContent);
   await L.page.evaluate(() => location.hash = 'tasks'); await L.page.waitForTimeout(200);
   await L.page.click(`[data-act=openTask][data-id="${task.id}"]`);
   const dlg = await L.page.textContent('#dlgB');
@@ -159,7 +158,7 @@ const ok = (c, m) => { if (c) { pass++; console.log('  ✓ ' + m); } else { fail
   const before = items('MD_Tasks').length;
   // بيانات محلية حقيقية من المرحلة 1: فتح المنصة من ملف محلي وحفظ الإعدادات
   const lctx = await browser.newContext(); const lp = await lctx.newPage();
-  await lp.goto('file://' + ROOT + '/index.html'); await lp.evaluate(() => location.hash = 'settings'); await lp.waitForTimeout(300);
+  await lp.goto('file://' + ROOT + '/index.html'); await lp.click('[data-act=demo]'); await lp.evaluate(() => location.hash = 'settings'); await lp.waitForTimeout(300);
   await lp.click('[data-act=saveSettings]');
   const localData = JSON.parse(await lp.evaluate(() => localStorage.getItem('mathdept.v1')));
   await lctx.close();

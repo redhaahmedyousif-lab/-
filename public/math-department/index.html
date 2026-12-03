@@ -112,6 +112,12 @@ dialog::backdrop{background:rgba(10,12,30,.5)}
 .toast{position:fixed;inset-inline-start:50%;bottom:22px;transform:translateX(50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:99;max-width:90vw}
 .toast.on{opacity:1}
 .note{font-size:13px;color:var(--mute)}
+body.gated .role{display:none}
+.gate{max-width:900px}
+.doors{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:18px 0 8px}
+.door{display:flex;flex-direction:column;gap:8px}.door p{flex:1;margin:0}.door .btn{align-self:flex-start}
+.step{margin-bottom:16px}.step ol{margin:0;padding-inline-start:22px;line-height:1.9}.step li{margin-bottom:6px}
+.cp{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}.cp code{background:var(--soft);border-radius:8px;padding:4px 8px;font-size:13px;overflow-wrap:anywhere;flex:1;min-width:0}
 .conn{border:0;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;background:rgba(255,255,255,.16);color:#fff;min-height:32px}
 .conn.g::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#6ee7a8;margin-inline-end:6px}
 .conn.r{background:#ffd84a;color:#12152b}.conn.w{background:#fff;color:#12152b}

@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [claude/planetary-survival-document-g8dts2, main]
+    branches: [claude/planetary-survival-document-g8dts2, claude/math-department-management-platform-d6f9sq, main]
   workflow_dispatch:
 
 permissions:

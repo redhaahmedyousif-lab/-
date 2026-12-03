@@ -102,6 +102,7 @@ const KEY='mathdept.v1',UK='mathdept.ui';
 let S;try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
 if(!S||!S.teachers)S=seed();
 let UI={role:'lead'};try{UI=Object.assign(UI,JSON.parse(localStorage.getItem(UK)||'{}'))}catch(e){}
+if(UI.demo===undefined){try{UI.demo=!!localStorage.getItem(KEY)}catch(e){UI.demo=false}}
 const B=window.MDBackend||null;
 const live=()=>!!(B&&B.active);
 const preview=()=>live()&&B.isLead&&UI.role!=='lead';
@@ -171,14 +172,14 @@ function zip(files){const en=new TextEncoder(),parts=[],cen=[];let off=0;
   cen.push(new Uint8Array(c.buffer),name);off+=30+name.length+data.length}
  const cs=cen.reduce((s,x)=>s+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
  const all=[...parts,...cen,new Uint8Array(e.buffer)],out=new Uint8Array(all.reduce((s,x)=>s+x.length,0));let p=0;for(const x of all){out.set(x,p);p+=x.length}return out}
-const xe=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const xe=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,''); // eslint-disable-line no-control-regex -- محارف ممنوعة في XML
 function xlsx(sheets){
  const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
  const sx=sh=>{const w=sh.rows[0].map((_,i)=>Math.min(60,Math.max(10,...sh.rows.map(r=>String(r[i]??'').length+2))));
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${NS}"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${w.map((x,i)=>`<col min="${i+1}" max="${i+1}" width="${x}" customWidth="1"/>`).join('')}</cols><sheetData>${sh.rows.map((r,ri)=>`<row r="${ri+1}">${r.map(c=>typeof c==='number'&&isFinite(c)?`<c${ri?'':' s="1"'}><v>${c}</v></c>`:`<c t="inlineStr"${ri?'':' s="1"'}><is><t xml:space="preserve">${xe(c)}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`};
  const f=[{name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
   {name:'_rels/.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
-  {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${NS}" xmlns:r="${R}"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name="${xe(s.name.replace(/[\[\]:*?/\\]/g,' ').slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
+  {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${NS}" xmlns:r="${R}"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name="${xe(s.name.replace(/[[\]:*?/\\]/g,' ').slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
   {name:'xl/_rels/workbook.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`},
   {name:'xl/styles.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${NS}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2638C9"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`},
   ...sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sx(s)}))];
@@ -266,13 +267,65 @@ function shareDlg(title,text,o){SHARE=Object.assign({text},o||{});
 
 /* ============ حالة الاتصال ============ */
 const CONN={local:['',''],connecting:['جارٍ الاتصال بـ Microsoft 365…',''],signedout:['غير مسجّل الدخول','w'],pending:['تغييرات بانتظار الحفظ',''],syncing:['جارٍ الحفظ في SharePoint…',''],synced:['متزامن مع SharePoint','g'],error:['تعذّر الحفظ: إعادة المحاولة','r']};
-function connUI(){const el=$('#conn');if(!el||!B)return;const st=B.state,c=CONN[st]||['',''];if(!c[0]){el.innerHTML='';return}
+function connUI(){const el=$('#conn');if(!el||!B)return;const st=B.state,c=CONN[st]||['',''];if(!c[0]){el.innerHTML=!GATE&&UI.demo&&!B.configured()?'<button class="conn w" data-act="exitDemo" title="العودة إلى صفحة الدخول">عرض تجريبي · خروج</button>':'';return}
  el.innerHTML=`<button class="conn ${c[1]}" data-act="${st==='error'?'syncNow':st==='signedout'?'signIn':'refreshNow'}" title="${esc(B.error||'')}">${esc(c[0])}</button>${B.me?`<span class="who">${esc(B.me.name||B.me.email)}</span>`:''}`}
+
+/* ============ بوابة الدخول (المرحلة 4) ============ */
+let GATE=null,JOIN=null;
+const IK='mathdept.intent',AK='mathdept.autosignin';
+const ss={get:k=>{try{return sessionStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?sessionStorage.removeItem(k):sessionStorage.setItem(k,v)}catch(e){}}};
+function gateOn(g){GATE=g;document.body.classList.add('gated');renderGate()}
+function gateOff(){GATE=null;document.body.classList.remove('gated')}
+function renderGate(){$('#tabs').innerHTML='';$('#hdSub').textContent='بوابة الدخول';connUI();$('#main').innerHTML=GATE==='setup'?vSetup():GATE==='join'?vJoin():vWelcome();window.scrollTo(0,0)}
+const cpRow=t=>`<div class="cp"><code dir="ltr">${esc(t)}</code><button class="btn sm" data-act="copyTxt" data-id="${esc(t)}">نسخ</button></div>`;
+function cfgSnippet(){const c=B.cfg();return`window.MD_CONFIG = {\n  clientId: '${c.clientId}',\n  tenantId: '${c.tenantId}',\n  siteUrl: '${c.siteUrl}',\n  channelLink: '${c.channelLink||''}',\n  teamsAppId: '${c.teamsAppId||''}'\n};`}
+function shareCard(){return`<h3>رابط انضمام المعلمين</h3><p>أرسله للمعلمين عبر Teams أو البريد: يربط جهاز المعلم بالمنصة ثم يطلب منه الدخول بحساب المدرسة. لا يحتوي أي سر، ولا يمنح صلاحية لمن ليس في قائمة القسم.</p>${cpRow(B.joinLink())}
+ <p class="note">ليصبح الربط تلقائيًا للجميع دون رابط: الصق ما يلي في الملف <code dir="ltr">public/math-department/config.js</code> في المستودع على GitHub، ويُعاد النشر تلقائيًا.</p><pre class="sum" dir="ltr">${esc(cfgSnippet())}</pre><button class="btn sm" data-act="copyTxt" data-id="${esc(cfgSnippet())}">نسخ الإعدادات</button>`}
+function vWelcome(){const cf=B.configured();
+ return`<div class="gate"><h2>مرحبًا بك في منصة قسم الرياضيات</h2>
+ <p class="lead">${cf?'ادخل بحساب المدرسة في Microsoft 365. تتعرّف المنصة على دورك من قائمة معلمي القسم: لوحة القسم للمعلم الأول، ومساحة خاصة لكل معلم لا يراها زملاؤه.':'المنصة لم تُربط بعد بحساب المدرسة في Microsoft 365. يربطها المعلم الأول مرة واحدة مع مسؤول التقنية، ثم يرسل للمعلمين رابط انضمام.'}</p>
+ <div class="doors">
+  <div class="card door"><h3>المعلم الأول</h3><p>نبض القسم، والتكليفات وحالتها لكل معلم، والزيارات الصفية، وتقدم المنهج، وتوازن الأعباء، والتقارير.</p>
+   ${cf?'<button class="btn pri" data-act="signIn" data-id="lead">دخول المعلم الأول</button>':'<a class="btn pri" href="#setup">ربط المنصة بحساب المدرسة</a>'}</div>
+  <div class="card door"><h3>المعلم</h3><p>تكليفاتك ومواعيدها، وزياراتك وملاحظاتها التطويرية، وتقدمك في المنهج، والرد على المعلم الأول وإرفاق الملفات.</p>
+   ${cf?'<button class="btn pri" data-act="signIn" data-id="teacher">دخول المعلم</button>':'<p class="note">افتح «رابط الانضمام» الذي يرسله لك المعلم الأول عبر Teams أو البريد، ثم ادخل بحساب المدرسة.</p>'}</div>
+ </div>
+ ${cf?'<p class="note">الدخول بحساب المدرسة نفسه في الحالتين؛ الدور تحدده قائمة القسم في SharePoint لا الزر.</p>':''}
+ <div class="row" style="margin-top:18px"><button class="btn" data-act="demo">جرّب العرض التجريبي</button>${cf?'<a class="btn" href="#setup">إعدادات الربط</a>':''}</div>
+ <p class="note">العرض التجريبي ببيانات نموذجية تُحفظ على هذا الجهاز فقط، للاطلاع على المنصة قبل تشغيلها.</p></div>`}
+function vSetup(){const c=B.cfg(),base=B.appBase(),ok=B.configured(),https=location.protocol==='https:';
+ return`<div class="gate"><h2>ربط المنصة بحساب المدرسة</h2><p class="lead">يقوم به المعلم الأول مع مسؤول تقنية المعلومات مرة واحدة (نحو 15 دقيقة). بعدها يدخل الجميع بحسابات المدرسة، وتُحفظ البيانات في موقع القسم على SharePoint بصلاحياته.</p>
+ ${https?'':'<p class="note" role="alert">افتح هذه الصفحة من رابط المنصة المنشور (https) حتى تظهر عناوين إعادة التوجيه الصحيحة.</p>'}
+ <div class="card step"><h3>1. تسجيل التطبيق في Microsoft Entra (مسؤول التقنية)</h3><ol>
+  <li>في <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Entra admin center ← App registrations</a>: تسجيل جديد باسم «منصة قسم الرياضيات»، لحسابات هذه المدرسة فقط.</li>
+  <li>Authentication ← Add a platform ← <b>Single-page application</b>، وأضف عناوين إعادة التوجيه الثلاثة (الثالث لتبويب Teams):${cpRow(base)}${cpRow(base+'index.html')}${cpRow('brk-multihub://'+location.host)}</li>
+  <li>API permissions ← Microsoft Graph ← <b>Delegated</b>: ${['User.Read','Sites.ReadWrite.All','Mail.Send','Calendars.ReadWrite','ChannelMessage.Send'].map(x=>`<code dir="ltr">${x}</code>`).join('، ')}، ثم <b>Grant admin consent</b>.</li>
+  <li>انسخ <b>Application (client) ID</b> و<b>Directory (tenant) ID</b> إلى الخطوة 3.</li></ol></div>
+ <div class="card step"><h3>2. تهيئة موقع القسم في SharePoint</h3><ol>
+  <li>استخدم موقع فريق «قسم الرياضيات» في Teams (القناة ← الملفات ← فتح في SharePoint) وانسخ رابطه.</li>
+  <li>جهّز ملف المعلمين على نموذج <code dir="ltr">tools/math-department/teachers.sample.csv</code>: المعرّف، الاسم، البريد المدرسي، الحصص، الشعب، اللجان.</li>
+  <li>يشغّل مسؤول التقنية سكربت التهيئة من المستودع (PowerShell 7 مع PnP.PowerShell) فينشئ القوائم وصلاحياتها:${cpRow(`./Provision-MathDept.ps1 -SiteUrl ${c.siteUrl||'https://<school>.sharepoint.com/sites/MathDept'} -ClientId ${c.clientId||'<client-id>'} -LeadEmail <بريد المعلم الأول> -TeachersCsv teachers.csv`)}</li></ol></div>
+ <div class="card step"><h3>3. أدخل القيم وادخل</h3><div class="grid2">
+  <div><label class="f" for="cId">معرّف التطبيق (Application (client) ID)</label><input type="text" id="cId" dir="ltr" value="${esc(c.clientId)}" placeholder="00000000-0000-0000-0000-000000000000"></div>
+  <div><label class="f" for="cTen">المستأجر (Directory (tenant) ID أو النطاق)</label><input type="text" id="cTen" dir="ltr" value="${esc(c.tenantId)}" placeholder="school.onmicrosoft.com"></div>
+  <div><label class="f" for="cSite">رابط موقع القسم في SharePoint</label><input type="url" id="cSite" dir="ltr" value="${esc(c.siteUrl)}" placeholder="https://school.sharepoint.com/sites/MathDept"></div>
+  <div><label class="f" for="cApp">معرّف تطبيق Teams (اختياري، المرحلة 3)</label><input type="text" id="cApp" dir="ltr" value="${esc(c.teamsAppId||'')}"></div></div>
+  <div class="row" style="margin-top:10px"><button class="btn pri" data-act="saveConn" data-id="signin">حفظ ثم الدخول بحساب المدرسة</button>${ok?'<button class="btn" data-act="disconnect">مسح إعدادات الربط من هذا الجهاز</button>':''}</div></div>
+ ${ok?`<div class="card step">${shareCard().replace('<h3>','<h3>4. ')}</div>`:''}
+ <div class="row" style="margin-top:14px"><a class="btn" href="#">العودة إلى صفحة الدخول</a></div></div>`}
+function vJoin(){
+ if(JOIN.invalid)return`<div class="gate"><h2>رابط الانضمام غير صالح</h2><p class="lead">قد يكون الرابط ناقصًا أو معدّلًا. اطلب من المعلم الأول رابطًا جديدًا.</p><button class="btn" data-act="joinNo">متابعة</button></div>`;
+ const u=new URL(JOIN.siteUrl);
+ return`<div class="gate"><h2>الانضمام إلى منصة قسم الرياضيات</h2><p class="lead">هذا الرابط يربط هذا الجهاز بموقع القسم، ثم تدخل بحساب المدرسة في Microsoft 365.</p>
+ <div class="card"><p>موقع القسم: <b dir="ltr">${esc(u.hostname+u.pathname)}</b><br>المؤسسة: <b dir="ltr">${esc(JOIN.tenantId)}</b></p>
+ <p class="note">تابع فقط إذا وصلك الرابط من المعلم الأول في مدرستك. لن يُطلب منك إلا الدخول بحساب المدرسة على صفحة Microsoft الرسمية.</p>
+ <div class="row"><button class="btn pri" data-act="joinOk">متابعة والدخول بحساب المدرسة</button><button class="btn" data-act="joinNo">إلغاء</button></div></div></div>`}
 
 /* ============ العرض ============ */
 const LEADV=[['pulse','نبض القسم'],['tasks','المهام والمتابعات'],['visits','الزيارات الصفية'],['curriculum','تقدم المنهج'],['results','تحليل النتائج'],['load','توازن الأعباء'],['share','التقارير وMicrosoft'],['settings','الإعدادات']];
 function route(){const h=location.hash.slice(1);if(UI.role!=='lead')return'me';return LEADV.some(v=>v[0]===h)?h:'pulse'}
 function render(){
+ if(GATE){renderGate();return}
  const rs=$('#roleSel');
  if(live()&&!B.isLead){rs.innerHTML=`<option value="${esc(B.myTid)}">${esc(tn(B.myTid))}</option>`;rs.disabled=true}
  else{rs.disabled=false;rs.innerHTML=`<option value="lead">${esc(S.settings.lead)}</option>`+S.teachers.map(t=>`<option value="${t.id}">${esc(t.name)} (${live()?'معاينة':'معلم'})</option>`).join('')}
@@ -464,11 +517,11 @@ function connCard(){if(!B)return'';const c=B.cfg();
  if(live())return`<div class="card" style="margin-bottom:18px"><h3>متصل بـ Microsoft 365</h3><p>${esc(B.me.name)} · <span dir="ltr">${esc(B.me.email)}</span> · ${B.isLead?'المعلم الأول':'معلم'}<br><span class="note" dir="ltr">${esc(c.siteUrl)}</span></p>
   <p class="note">الحالة: ${esc((CONN[B.state]||[''])[0])}${B.error?' — '+esc(B.error):''}. تُحدَّث البيانات تلقائيًا كل 90 ثانية.</p>
   <label class="f" for="cCh">رابط قناة Teams لنشر «نبض القسم» (اختياري)</label><input type="url" id="cCh" dir="ltr" value="${esc(c.channelLink)}" placeholder="https://teams.microsoft.com/l/channel/…">
-  <div class="row" style="margin-top:10px"><button class="btn" data-act="saveChannel">حفظ رابط القناة</button><button class="btn" data-act="refreshNow">تحديث الآن</button><button class="btn" data-act="migrate">رفع بيانات المرحلة 1</button>${B.inTeams?'':'<button class="btn" data-act="signOut">تسجيل الخروج</button>'}</div></div>`;
+  <div class="row" style="margin-top:10px"><button class="btn" data-act="saveChannel">حفظ رابط القناة</button><button class="btn" data-act="refreshNow">تحديث الآن</button><button class="btn" data-act="migrate">رفع بيانات المرحلة 1</button>${B.inTeams?'':'<button class="btn" data-act="signOut">تسجيل الخروج</button>'}</div></div>${B.isLead?`<div class="card" style="margin-bottom:18px">${shareCard()}</div>`:''}`;
  return`<div class="card" style="margin-bottom:18px"><h3>الاتصال بـ Microsoft 365 (المرحلة 2)</h3><p>عند الاتصال تُحفظ البيانات في قوائم SharePoint الخاصة بالقسم، ويدخل كل معلم بحساب المدرسة ليرى مساحته من جهازه. تتطلب تسجيل التطبيق في Entra ID وتشغيل سكربت التهيئة مرة واحدة (انظر دليل المرحلة 2).</p>
   <div class="grid2"><div><label class="f" for="cId">معرّف التطبيق (Client ID)</label><input type="text" id="cId" dir="ltr" value="${esc(c.clientId)}"></div><div><label class="f" for="cTen">المستأجر (Tenant ID أو النطاق)</label><input type="text" id="cTen" dir="ltr" value="${esc(c.tenantId)}"></div>
   <div><label class="f" for="cSite">رابط موقع SharePoint للقسم</label><input type="url" id="cSite" dir="ltr" value="${esc(c.siteUrl)}" placeholder="https://contoso.sharepoint.com/sites/MathDept"></div><div><label class="f" for="cCh">رابط قناة Teams (اختياري)</label><input type="url" id="cCh" dir="ltr" value="${esc(c.channelLink)}"></div></div>
-  <div class="row" style="margin-top:10px"><button class="btn pri" data-act="saveConn">حفظ والاتصال</button>${B.configured()?'<button class="btn" data-act="disconnect">مسح إعدادات الاتصال</button>':''}</div>
+  <p class="note">الطريقة الأسهل: <a href="#" data-act="openSetup">معالج الربط خطوة بخطوة</a>.</p><div class="row" style="margin-top:10px"><button class="btn pri" data-act="saveConn" data-id="signin">حفظ والاتصال</button>${B.configured()?'<button class="btn" data-act="disconnect">مسح إعدادات الاتصال</button>':''}</div>
   <p class="note">${/^https?:$/.test(location.protocol)?'':'تنبيه: الاتصال يتطلب فتح المنصة من رابط https منشور، لا من ملف محلي.'}</p></div>`}
 function vSettings(){const s=S.settings;return`<h2>الإعدادات</h2><p class="lead">بيانات القسم والفصل الدراسي وربط Microsoft 365.</p>${connCard()}
  <div class="card"><div class="grid2">
@@ -573,13 +626,19 @@ const ACT={
  copyShare:()=>copy(SHARE.text),
  copyDeep:d=>copy(B.deepLink(d.id)),
  mailNow:async(d,b)=>{const to=($('#shareTo')||{}).value||SHARE.emails;b.disabled=true;try{await B.sendMail(to,SHARE.subject||'منصة قسم الرياضيات',SHARE.text);closeM();toast('أُرسلت الرسالة من بريدك في Outlook')}catch(e){b.disabled=false;toast('تعذّر الإرسال: '+e.message)}},
- signIn:()=>B.signIn().catch(e=>toast(e.message)),
+ signIn:d=>{ss.set(IK,d.id||null);B.signIn().catch(e=>toast(e.message))},
+ openSetup:()=>{UI.demo=false;saveUI();location.hash='setup';gateOn('setup')},
+ demo:()=>{UI.demo=true;saveUI();gateOff();history.replaceState(null,'',location.pathname+location.search);render()},
+ exitDemo:()=>{UI.demo=false;saveUI();gateOn('welcome')},
+ copyTxt:d=>copy(d.id),
+ joinOk:()=>{B.acceptJoin(JOIN);ss.set(IK,'teacher');ss.set(AK,'1');location.reload()},
+ joinNo:()=>{B.dropJoin();location.reload()},
  signOut:()=>B.signOut(),
  syncNow:()=>B.syncNow(),
  refreshNow:()=>B.refresh(true).then(()=>toast('حُدّثت البيانات من SharePoint')),
- saveConn:()=>{const c={clientId:$('#cId').value.trim(),tenantId:$('#cTen').value.trim(),siteUrl:$('#cSite').value.trim(),channelLink:$('#cCh').value.trim()};if(!c.clientId||!/^https:\/\/[^/]+\.sharepoint\.com\//i.test(c.siteUrl)){toast('أدخل معرّف التطبيق ورابط موقع SharePoint صحيحًا');return}B.saveCfg(c);location.reload()},
+ saveConn:d=>{const v=id=>{const el=$('#'+id);return el?el.value.trim():''},o=B.cfg(),c={clientId:v('cId'),tenantId:v('cTen'),siteUrl:v('cSite').replace(/\/$/,''),channelLink:$('#cCh')?v('cCh'):o.channelLink,teamsAppId:$('#cApp')?v('cApp'):o.teamsAppId};if(!B.validCfg(c)){toast('تحقق من القيم: معرّف التطبيق بصيغة GUID، والمستأجر، ورابط موقع بالشكل https://…sharepoint.com/sites/…');return}B.saveCfg(c);if(d.id==='signin'){ss.set(IK,'lead');ss.set(AK,'1')}location.replace(location.pathname+location.search)},
  saveChannel:()=>{const c=B.cfg();c.channelLink=$('#cCh').value.trim();if(c.channelLink&&!B.parseChannel(c.channelLink)){toast('رابط القناة غير صالح');return}B.saveCfg(c);toast('حُفظ رابط القناة');render()},
- disconnect:()=>{B.saveCfg({clientId:'',tenantId:'',siteUrl:'',channelLink:''});location.reload()},
+ disconnect:()=>{B.saveCfg({clientId:'',tenantId:'',siteUrl:'',channelLink:'',teamsAppId:''});location.replace(location.pathname+location.search)},
  migrate:()=>{let L=null;try{L=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}if(!L||!L.teachers){toast('لا توجد بيانات محلية من المرحلة 1 على هذا الجهاز');return}
   const map={};L.teachers.forEach(t=>{const m=S.teachers.find(x=>x.email&&t.email&&x.email.toLowerCase()===t.email.toLowerCase());if(m)map[t.id]=m.id});
   const miss=L.teachers.filter(t=>!map[t.id]);MIG={L,map};
@@ -623,22 +682,26 @@ $('#fileIn').addEventListener('change',async e=>{const file=e.target.files[0];e.
    Object.values(by).forEach(a=>{a.rows.forEach(r=>{for(let i=0;i<a.skills.length;i++)if(r.v[i]==null)r.v[i]=0});S.assessments=S.assessments.filter(x=>x.title!==a.title);S.assessments.unshift(a);AID=a.id;logIt(`أُضيف اختبار «${a.title}» إلى تحليل النتائج`)});
    save();location.hash='results';render();toast(`استُورد ${Object.keys(by).length} اختبار${miss?`، وتُخطّي ${miss} صفًا`:''}`)}}
  catch(err){toast('تعذّرت قراءة الملف، تأكد من الصيغة')}});
-window.addEventListener('hashchange',()=>{render();const h=location.hash.slice(1);if(h.startsWith('me-')){const el=document.getElementById(h);if(el)el.scrollIntoView()}else window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{if(GATE&&GATE!=='join'){GATE=location.hash==='#setup'?'setup':'welcome';renderGate();return}render();const h=location.hash.slice(1);if(h.startsWith('me-')){const el=document.getElementById(h);if(el)el.scrollIntoView()}else window.scrollTo(0,0)});
 function openSub(sub){const[kind,id]=String(sub||'').split(':');if(!id)return;
  if(kind==='task'&&S.tasks.some(k=>k.id===id&&(UI.role==='lead'||k.st[UI.role])))taskDetail(id);
  else if(kind==='visit'){const v=S.visits.find(x=>x.id===id);if(!v)return;if(UI.role==='lead'){if(v.status==='done')ACT.viewVisit({id});else location.hash='visits'}else{location.hash='me-visits'}}}
 async function boot(){
- if(!B||!B.configured()){render();return}
+ if(B&&!B.inTeams){JOIN=B.joinOffer();if(JOIN&&JOIN.same){B.dropJoin();JOIN=null}if(JOIN){gateOn('join');return}}
+ if(!B){render();return}
+ if(!B.configured()){if(UI.demo){gateOff();render()}else gateOn(location.hash==='#setup'?'setup':'welcome');return}
  $('#main').innerHTML='<p class="empty">جارٍ الاتصال بـ Microsoft 365…</p>';
  try{
   const R=await B.start({getS:()=>S,setS:x=>{S=x},render,status:connUI,toast,theme:t=>{document.documentElement.dataset.theme=t==='dark'||t==='contrast'?'dark':'light'},defaults:()=>{const d=seed();return{settings:d.settings,units:d.units}}});
-  if(!R){$('#tabs').innerHTML='';$('#main').innerHTML=`<h2>تسجيل الدخول إلى منصة القسم</h2><p class="lead">ادخل بحساب المدرسة في Microsoft 365. ستظهر لك مساحتك أو لوحة القسم حسب دورك.</p><button class="btn pri" data-act="signIn">تسجيل الدخول بحساب المدرسة</button>`;connUI();return}
+  if(!R){if(ss.get(AK)&&!B.inTeams){ss.set(AK,null);$('#main').innerHTML='<p class="empty">جارٍ التحويل إلى صفحة دخول Microsoft…</p>';return B.signIn().catch(e=>{toast(e.message);gateOn('welcome')})}gateOn(location.hash==='#setup'?'setup':'welcome');return}
+  gateOff();ss.set(AK,null);
+  {const it=ss.get(IK);ss.set(IK,null);if(it==='lead'&&!B.isLead&&B.myTid)setTimeout(()=>toast('حسابك مسجّل في القسم بصفة معلم، ففُتحت مساحتك'),300)}
   S=R;
   if(B.isLead){if(UI.role!=='lead'&&!T(UI.role))UI.role='lead'}
   else if(B.myTid){UI.role=B.myTid}
   else{$('#tabs').innerHTML='';$('#main').innerHTML=`<h2>حسابك غير مسجّل في قسم الرياضيات</h2><p class="lead">دخلت بالحساب <span dir="ltr">${esc(B.me.email)}</span>، وهو غير موجود في قائمة معلمي القسم. اطلب من المعلم الأول إضافتك إلى ملف المعلمين وتشغيل سكربت التهيئة.</p><button class="btn" data-act="signOut">تسجيل الخروج</button>`;connUI();return}
   saveUI();render();openSub(B.subPage());
- }catch(e){$('#tabs').innerHTML='';$('#main').innerHTML=`<h2>تعذّر الاتصال بـ Microsoft 365</h2><p class="lead">${esc(e.message||String(e))}</p><div class="row"><button class="btn pri" data-act="signIn">إعادة تسجيل الدخول</button><button class="btn" data-act="disconnect">العودة إلى الوضع المحلي</button></div>`;connUI()}
+ }catch(e){$('#tabs').innerHTML='';$('#main').innerHTML=`<h2>تعذّر الاتصال بـ Microsoft 365</h2><p class="lead">${esc(e.message||String(e))}</p><div class="row"><button class="btn pri" data-act="signIn">إعادة المحاولة</button>${B.inTeams?'':'<button class="btn" data-act="signOut">الدخول بحساب آخر</button>'}<button class="btn" data-act="disconnect">مسح الربط من هذا الجهاز</button></div>`;connUI()}
 }
 boot();
 }else{globalThis.MDApp={setS:x=>{S=x},getS:()=>S,defaults:()=>{const d=seed();return{settings:d.settings,units:d.units}},teacherDigest,digestText,digestTarget,leadDigest,pulseText,adaptiveCard,pulse};}

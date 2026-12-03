@@ -43,6 +43,40 @@ window.MDBackend = (() => {
   }
   const configured = () => { const c = cfg(); return !!(c.clientId && c.siteUrl); };
   function saveCfg(c) { try { localStorage.setItem(CK, J(c)); } catch (e) { /* لا شيء */ } }
+  /* ---------- رابط الانضمام (المرحلة 4): يحمل إعدادات الربط غير السرية ليدخل المعلم بنقرة ---------- */
+  const GUIDRX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function validCfg(c) {
+    return GUIDRX.test(c.clientId || '') && /^[\w.-]{3,100}$/.test(c.tenantId || '') &&
+      /^https:\/\/[a-z0-9-]+\.sharepoint\.com\/(sites|teams)\/[^?#]+$/i.test(c.siteUrl || '') &&
+      (!c.channelLink || /^https:\/\/teams\.microsoft\.com\//.test(c.channelLink)) && (!c.teamsAppId || GUIDRX.test(c.teamsAppId));
+  }
+  const b64e = t => btoa(unescape(encodeURIComponent(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const b64d = t => decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))));
+  const appBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  function joinLink(c) {
+    c = c || cfg();
+    const o = { c: c.clientId, t: c.tenantId, s: c.siteUrl };
+    if (c.channelLink) o.h = c.channelLink;
+    if (c.teamsAppId) o.a = c.teamsAppId;
+    return appBase() + 'index.html?join=' + b64e(J(o));
+  }
+  function joinOffer() {
+    const m = /[?&]join=([\w-]+)/.exec(location.search);
+    if (!m) return null;
+    let o;
+    try { o = JSON.parse(b64d(m[1])); } catch (e) { return { invalid: true }; }
+    const c = { clientId: o.c || '', tenantId: o.t || '', siteUrl: String(o.s || '').replace(/\/$/, ''), channelLink: o.h || '', teamsAppId: o.a || '' };
+    if (!validCfg(c)) return { invalid: true };
+    const cur = cfg();
+    c.same = cur.clientId === c.clientId && cur.siteUrl.replace(/\/$/, '') === c.siteUrl;
+    return c;
+  }
+  function dropJoin() {
+    const q = location.search.replace(/([?&])join=[\w-]+&?/, '$1').replace(/[?&]$/, '');
+    history.replaceState(null, '', location.pathname + q + location.hash);
+  }
+  function acceptJoin(c) { saveCfg({ clientId: c.clientId, tenantId: c.tenantId, siteUrl: c.siteUrl, channelLink: c.channelLink, teamsAppId: c.teamsAppId }); dropJoin(); }
+
   function setState(s, e) { state = s; error = e || ''; if (app) app.status(); }
 
   /* ---------- المصادقة ---------- */
@@ -149,7 +183,9 @@ window.MDBackend = (() => {
   /* ---------- القراءة وبناء الحالة ---------- */
   async function resolveSite() {
     const u = new URL(cfg().siteUrl);
-    const s = await gx('GET', '/sites/' + u.hostname + ':' + u.pathname.replace(/\/$/, ''));
+    let s;
+    try { s = await gx('GET', '/sites/' + u.hostname + ':' + u.pathname.replace(/\/$/, '')); }
+    catch (e) { if (e.status === 403 || e.status === 404) { const x = new Error('حسابك ' + (me && me.email || '') + ' لا يملك صلاحية على موقع القسم. إن كنت من معلمي القسم فاطلب من المعلم الأول إضافتك إلى ملف المعلمين وإعادة تشغيل سكربت التهيئة.'); x.code = 'noaccess'; throw x; } throw e; }
     siteId = s.id;
     const r = await gx('GET', '/sites/' + siteId + '/lists?$select=id,displayName&$top=999');
     lists = {}; r.value.forEach(l => lists[l.displayName] = l.id);
@@ -234,11 +270,11 @@ window.MDBackend = (() => {
   }
 
   async function load() {
-    await resolveSite();
-    const missing = REQUIRED.filter(n => !lists[n]);
-    if (missing.length) { const e = new Error('قوائم SharePoint غير مهيأة: ' + missing.join('، ') + '. شغّل سكربت التهيئة أولًا.'); e.code = 'provision'; throw e; }
     const meR = await gx('GET', '/me?$select=mail,userPrincipalName,displayName');
     me = { email: lc(meR.mail || meR.userPrincipalName), name: meR.displayName };
+    await resolveSite();
+    const missing = REQUIRED.filter(n => !lists[n]);
+    if (missing.length) { const e = new Error(Object.keys(lists).some(n => n.startsWith('MD_')) ? 'قوائم SharePoint غير مهيأة: ' + missing.join('، ') + '. شغّل سكربت التهيئة أولًا.' : 'قوائم القسم غير ظاهرة لحسابك ' + (me && me.email || '') + ': إما أن حسابك ليس ضمن معلمي القسم فاطلب من المعلم الأول إضافتك، أو أن سكربت التهيئة لم يُشغَّل بعد.'); e.code = 'provision'; throw e; }
     const visitLists = Object.keys(lists).filter(n => n.startsWith('MD_Visits_'));
     const names = [...REQUIRED, ...visitLists];
     const data = {};
@@ -414,7 +450,7 @@ window.MDBackend = (() => {
   function subPage() { return teamsCtx && teamsCtx.page && teamsCtx.page.subPageId || ''; }
 
   return {
-    start, deepLink, subPage, inTeams, signIn, signOut, schedule, syncNow, refresh, sendMail, createEvent, deleteEvent, postChannel, parseChannel, cfg, saveCfg, configured,
+    start, deepLink, subPage, inTeams, signIn, signOut, schedule, syncNow, refresh, sendMail, createEvent, deleteEvent, postChannel, parseChannel, cfg, saveCfg, configured, validCfg, joinLink, joinOffer, acceptJoin, dropJoin, appBase,
     get active() { return state !== 'local' && !!baseP; },
     get state() { return state; }, get error() { return error; },
     get isLead() { return isLead; }, get myTid() { return myTid; }, get me() { return me; },
